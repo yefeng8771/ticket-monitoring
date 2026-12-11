@@ -42,6 +42,8 @@ jobs:
             .dockerignore
             docker/entrypoint.sh
             docker/README.md
+            .github/fork-overrides/compose.patch
+            .github/fork-overrides/test-image.patch
           )
           git remote add upstream https://github.com/dengmeiluan/ticket-monitoring.git || true
           git fetch upstream main
@@ -58,6 +60,19 @@ jobs:
           git ls-tree -r --name-only upstream/main -- .github/workflows | while read -r f; do
             git cat-file -e "${before}:${f}" 2>/dev/null || rm -f "$f"
           done
+          # 只重放镜像相关差异，不冻结整个上游文件。冲突时不提交不推送。
+          compose_patch=.github/fork-overrides/compose.patch
+          test_patch=.github/fork-overrides/test-image.patch
+          git apply --check "$compose_patch" || { echo "上游 compose 已变化，请检查补丁" >&2; exit 1; }
+          if test -f tests/test_r515_github_issues.py; then
+            git apply --check "$test_patch" || { echo "上游镜像测试已变化，请检查补丁" >&2; exit 1; }
+          fi
+          git apply "$compose_patch"
+          if test -f tests/test_r515_github_issues.py; then
+            git apply "$test_patch"
+          else
+            echo "上游已移除旧镜像测试，按上游保留删除"
+          fi
           git add -A
           if git diff --cached --quiet; then
             echo "已是最新，无需同步"

@@ -23,6 +23,9 @@ jobs:
         with:
           python-version: "3.11"
       - run: pip install -r requirements.txt pytest
+      # 图表需要真实中文字体；缺字体时字形回退会导致尺寸断言不稳定。
+      - name: 安装中文字体
+        run: sudo apt-get update && sudo apt-get install -y fonts-noto-cjk
       # tag 竞态守卫：发版 main 与 tag 两步推送，CI 由 main
       # push 触发时 checkout 快照可能还没拿到刚推的 tag，git describe
       # 128 曾让版本门禁随机红——测试前显式补拉 tag
@@ -40,6 +43,10 @@ jobs:
 
   uitest:
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [0, 1]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -50,11 +57,31 @@ jobs:
       - run: pip install -r requirements.txt
       - name: 安装 Chromium 内核
         run: playwright install --with-deps chromium
+      - name: 校验 UI 分片计划
+        run: python tools/ui_shard.py --stats 2
       - name: 全功能 UI 自检（任何 JS 报错即失败）
-        run: python docs/uitest.py
+        run: |
+          export UITEST_SECTIONS="$(python tools/ui_shard.py --print 2 ${{ matrix.group }})"
+          # 上游曾把 UI 测试从 docs 移到 tools，兼容同步前后两种布局。
+          if test -f tools/uitest.py; then
+            python tools/uitest.py
+          else
+            python docs/uitest.py
+          fi
       - name: 上传自检结果
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: uitest-result
+          name: uitest-result-${{ matrix.group }}
           path: docs/uitest_result.txt
+
+  ci-ok:
+    if: always()
+    needs: [test, uitest]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: 汇总检查结果
+        env:
+          TEST_RESULT: ${{ needs.test.result }}
+          UITEST_RESULT: ${{ needs.uitest.result }}
+        run: test "$TEST_RESULT" = success && test "$UITEST_RESULT" = success

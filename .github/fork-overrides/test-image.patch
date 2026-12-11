@@ -1,0 +1,42 @@
+diff --git a/tests/test_r515_github_issues.py b/tests/test_r515_github_issues.py
+index c15a55b..2db762d 100644
+--- a/tests/test_r515_github_issues.py
++++ b/tests/test_r515_github_issues.py
+@@ -140,26 +140,18 @@ def test_frontend_says_why_login_cannot_open():
+
+
+ def test_compose_image_is_actually_published_by_a_workflow():
+-    """#8：compose 里写了 ghcr 镜像，工作流就必须真的能把它推上去。
+-
+-    旧判据只防「注释里暗示存在镜像」；r674 起发行轮真推镜像，判据改成
+-    正向对账：镜像仓库路径、推送步骤、public 可见性提醒缺一不可——
+-    否则用户照 compose 拉取又会得到 denied（GitHub 对「不存在/无权限」
+-    返回同一回执，看不出差别）。
+-    """
++    """fork 的 compose 镜像必须与 docker-build 工作流真实推送的镜像一致。"""
+     y = _read("docker-compose.yml")
+-    assert "build: ." in y, "没有本地构建兜底（无镜像/CI 失败时起不来）"
+-    assert "image: ghcr.io/dengmeiluan/ticket-monitoring:latest" in y, \
+-        "compose 没有指向工作流实际推送的镜像路径"
+-    w = _read(".github/workflows/release-build.yml")
+-    assert "push_image" in w, "工作流没有推送开关（issue #8 的诉求）"
+-    assert "packages: write" in w, "没有 packages 权限，推 ghcr 会 403"
+-    assert "docker push" in w, "没有真正的推送步骤"
+-    assert "ghcr.io/${{ github.repository }}" in w, \
+-        "推送路径与 compose 不是同源（仓库改名后会各写各的）"
+-    assert w.index("docker push") > w.index("if: ${{ inputs.push_image }}"), \
+-        "推送没有挂在开关上——日常跑 CI 会往包仓库写东西"
+-    assert "public" in w.lower(), "没有提醒把 package 设为 public"
++    w = _read(".github/workflows/docker-build.yml")
++    image = "ghcr.io/yefeng8771/ticket-monitoring"
++    assert "build: ." in y, "没有本地构建兜底"
++    assert "image: " + image + ":latest" in y, "compose 镜像地址与 fork 不一致"
++    assert "images: " + image in w, "工作流推送路径与 compose 不一致"
++    assert "packages: write" in w, "没有 packages 写权限"
++    assert "docker/login-action@" in w and "registry: ghcr.io" in w, "没有登录 GHCR"
++    assert "docker/build-push-action@" in w and "push: true" in w, "没有镜像推送步骤"
++    assert "type=raw,value=latest" in w, "没有发布 compose 使用的 latest 标签"
++    assert "public" in y.lower(), "没有提醒检查 package 可见性"
+
+
+ def test_startup_failure_is_readable_when_launched_by_double_click():

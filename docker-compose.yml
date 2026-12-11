@@ -1,11 +1,11 @@
 # NAS / 服务器容器化部署：
 #   cp config.example.yaml config.yaml   # 首次：建配置（网页里配也行）
-#   docker compose pull                  # 有预构建镜像时先拉（发布轮推 ghcr）
+#   docker compose pull                  # 有预构建镜像时先拉（fork 的 docker-build 工作流推送）
 #   docker compose up -d                 # 没有镜像则本地 build: .
 #   浏览器打开 http://NAS_IP:8765
 #
-# 关于镜像：发行轮会把镜像推 ghcr（release-build 工作流的 push_image 开关），
-# 日常手动跑只构建不推。推送后首次要到 GitHub 包设置把 package 设为 public，
+# 关于镜像：fork 的 docker-build 工作流自动构建并推送 ghcr 镜像。
+# 推送后首次要到 GitHub 包设置把 package 设为 public，
 # 否则匿名 `docker pull ghcr.io/...` 仍会 denied（GitHub 对「不存在/无权限」
 # 返回同一回执，issue #8 即此）。无镜像时用下面的 `build: .` 本地构建，或
 # 直接下载 Release zip 在宿主机运行。
@@ -14,7 +14,7 @@
 # 整目录挂载/拷贝进来，容器内直接复用已有会话。
 services:
   ticket-monitoring:
-    image: ghcr.io/dengmeiluan/ticket-monitoring:latest
+    image: ghcr.io/yefeng8771/ticket-monitoring:latest
     build: .
     container_name: ticket-monitoring
     ports:
